@@ -20,7 +20,7 @@
  * Lines starting with '#' are comments for the logger.
  */
 
-const int   FSR_PIN    = 13;
+const int   FSR_PIN    = 34;
 const float VCC_MV     = 3340.0;   // measure your 3V3 rail and put the real value here
 const float R_FIXED    = 5050.0;   // MEASURE your 5 k resistor and put the real value here
 const int   N_AVG      = 20;       // 20 x 1 ms = 20 ms window (rejects 50 Hz)

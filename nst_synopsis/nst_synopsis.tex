@@ -1,0 +1,481 @@
+\documentclass[10.5pt,a4paper]{article}
+\usepackage[margin=1.9cm]{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage[hidelinks]{hyperref}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, calc, patterns}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepgfplotslibrary{groupplots}
+
+\titlespacing*{\section}{0pt}{7pt}{2pt}
+\titlespacing*{\subsection}{0pt}{4pt}{1pt}
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\setlist[itemize]{leftmargin=1.3em, topsep=1pt, itemsep=0pt, parsep=0pt}
+\setlist[enumerate]{leftmargin=1.6em, topsep=1pt, itemsep=0pt, parsep=0pt}
+\setlength{\parskip}{2.5pt}
+\setlength{\parindent}{0pt}
+\captionsetup{font=small, labelfont=bf, skip=3pt}
+\setlength{\textfloatsep}{8pt}
+\setlength{\floatsep}{6pt}
+
+\begin{document}
+
+\begin{center}
+{\large\bfseries Development of a Compliant Robotic Gripper with\\
+Multimodal Sensing for Autonomous Manipulation}\\[5pt]
+{\normalsize Atique Tajwar}\\[1pt]
+{\small Roll: 2525 \quad$\cdot$\quad Registration: 2019418249 \quad$\cdot$\quad MSc, 3rd Semester}\\[1pt]
+{\small Department of Robotics and Mechatronics Engineering, University of Dhaka}\\[1pt]
+{\small \href{mailto:atique.tajwar29@gmail.com}{atique.tajwar29@gmail.com}}\\[4pt]
+{\small
+\begin{tabular}{@{}ll@{}}
+\textbf{Supervisor:} & Dr.\ Md Mehedi Hasan, Assistant Professor \\
+ & Dept.\ of Robotics and Mechatronics Engineering, University of Dhaka \\[2pt]
+\textbf{Co-Supervisor:} & Dr.\ Mosaddek Hossain Kamal, Professor \\
+ & Dept.\ of Computer Science and Engineering, University of Dhaka \\
+\end{tabular}
+}
+\end{center}
+
+\vspace{1pt}
+\hrule
+\vspace{4pt}
+
+\section{Introduction}
+
+A robot gripper that picks up an object it has never seen must answer a
+question no camera can answer: how hard should I squeeze? The required
+grip force depends on the object's weight, surface friction, geometry and
+composition, none of which is known before contact. Squeeze too lightly and the
+object slips out; squeeze too hard and it deforms, while the actuator wastes
+energy and wears. Industrial
+automation avoids the question with fixtures, known parts and taught positions,
+which is affordable for large production lines but not for the short,
+frequently changing batches typical of Bangladeshi agro- and food-processing.
+
+This research builds a low-cost gripper that finds the right grip force
+by itself: it measures how hard it is squeezing, detects the moment an object
+starts to slip, and tightens only as much as needed to stop it, with no prior
+knowledge of the object. The complete sensing and control system is built from
+components costing tens of dollars: a hobby-grade servo, a force-sensing
+resistor (FSR), and an optical navigation sensor.
+
+\subsection{Problem Statement and Research Gap}
+
+Rigid grippers deliver force and precision but need an accurate object model;
+soft and compliant grippers adapt to shape mechanically but, without sensing,
+cannot tell how hard they are squeezing or whether the grasp is secure. Several
+slip-driven force-control strategies exist, but it is not known how they compare
+on the low-cost, slow, position-commanded actuators that affordable service and
+assistive robots actually use, where delay and drivetrain backlash shape every
+correction the controller makes (Section~\ref{sec:rw}).
+
+\subsection{Objectives}
+\begin{enumerate}
+\item Design and fabricate a low-cost two-finger gripper with a single-actuator
+transmission and sensorised fingers (grip force and slip).
+\item Characterise the sensing chain and the actuator quantitatively: force
+calibration, slip-sensor reliability, actuator delay and backlash, and power
+draw.
+\item Implement real-time closed-loop grip control on an embedded
+microcontroller and compare fixed, ratchet and adaptive force regulation under
+controlled, increasing loads.
+\item Explain the results through the measured actuator limits, and extend the
+platform with compliant, underactuated TPU Fin~Ray fingers.
+\end{enumerate}
+
+\section{Related Work}
+\label{sec:rw}
+
+\textbf{Grip force must be found through contact.} Vision-based planners decide
+where to grasp, but not how hard: the object's weight and the
+friction at the contact are not reliably visible. Humans solve this by touch,
+adjusting grip force to surface friction with a small safety margin and
+correcting a slip within tens of milliseconds~\cite{johansson1984roles}, and
+robotic grasp controllers modelled on this behaviour rely on tactile rather
+than visual feedback~\cite{romano2011human}.
+
+\textbf{Slip and force sensing.} Camera-based tactile sensors such as
+GelSight~\cite{yuan2015gelsight} and TacTip~\cite{james2018tactip} detect slip
+with rich contact images, at considerable cost and complexity. Optical mouse
+sensors offer a low-cost alternative that measures slip velocity
+directly: they track most everyday surfaces~\cite{sani2011optical}, have been
+used to tighten prosthetic grips on slip~\cite{roberts2011slip}, combined with an
+FSR to grasp novel objects with near-minimal force~\cite{ding2018adaptive}, used
+in pairs to recover rotational slip~\cite{almohammed2023switched}, and built
+into multi-sensor fingertips for in-hand sliding
+manipulation~\cite{waltersson2026ijrr}. FSRs are inexpensive but show drift and
+hysteresis, so they are better suited to tracking a target than to absolute
+measurement~\cite{hollinger2006fsr}.
+
+\textbf{Grip-force regulation from slip.} Three families appear in the
+literature: a fixed force or threshold chosen per object~\cite{cong2024tacfr};
+increase-on-slip (ratchet-type) laws that raise the force target whenever
+slip occurs and never lower it~\cite{romano2011human,roberts2011slip,berman2026slip};
+and estimation-based laws that estimate the load and friction and aim
+for the minimum sufficient force~\cite{khamis2021friction,veiga2020grip,ding2018adaptive,almohammed2023switched}.
+Fin~Ray compliant fingers, which bend towards the contact and wrap around the
+object~\cite{crooks2016finray}, have been sensorised by placing the sensors
+where the structure deforms least~\cite{cong2024tacfr}.
+
+\textbf{Research gap.} No study was found that compares fixed, increase-on-slip
+and estimation-based regulation on the same hardware, with the same
+objects and the same metrics. Where an increase-only law settles relative to
+the minimum sufficient force has not been analysed, and the adaptive approach
+has been demonstrated mainly on velocity-commanded research manipulators rather
+than on the hobby-grade, bandwidth-limited actuators of affordable robots.
+
+\section{System Design}
+
+\textbf{Mechanism.} A single servo (Feetech FT5330M, 6.6\,V) drives a central
+pinion meshing with two opposed racks, so both fingers close symmetrically with
+a constant, angle-independent transmission ratio. The frame, racks and fingers
+are FDM-printed in PLA (Figure~\ref{fig:photo}).
+
+\textbf{Sensorised fingers.} One finger carries an Interlink FSR seated in a
+printed pocket under a 1\,mm TPU puck and a rigid PLA loader, which spreads the
+contact load evenly over the sensing area. The
+opposite finger carries a PixArt PAW3395 optical navigation sensor held on a
+rigid standoff behind a window, imaging the object surface and reporting its
+displacement at 12\,800 counts per inch (about 2\,\textmu m per count).
+
+\textbf{Electronics.} An ESP32 microcontroller samples the FSR at 1\,kHz and the
+slip sensor at 500\,Hz over SPI, runs the controller at 50\,Hz, and drives the
+servo. An INA219 current monitor in the servo supply line logs actuator current
+and voltage, so the energy cost of each control strategy can be compared. All
+signals are streamed to a PC logger for analysis.
+
+\begin{figure}[H]
+\centering
+\IfFileExists{nst_photo.jpg}{%
+\includegraphics[width=0.70\textwidth]{nst_photo.jpg}
+\caption{(a) The fabricated gripper holding the 64\,mm test cylinder during a
+gravity-loading trial; water is added in measured steps until the grasp fails
+or the jar is full. (b) The force-sensing finger: the FSR sits in a printed
+pocket under a TPU puck and PLA loader.}}{%
+\includegraphics[width=0.52\textwidth]{gripper_grab.png}
+\caption{The fabricated single-servo gripper during grasping trials with
+everyday objects of different size and shape.}}
+\label{fig:photo}
+\end{figure}
+
+\section{Control Architecture}
+
+The controller is a two-level cascade governed by a supervisory state machine
+(\textsc{Open} $\rightarrow$ \textsc{Closing} $\rightarrow$ \textsc{Hold}
+$\rightarrow$ \textsc{Settled}, with \textsc{Dropped} on loss of contact). The
+outer loop turns the slip signal into a force target $F_{\mathrm{ref}}$;
+the inner loop moves the servo until the measured force $F$ tracks it
+(Figure~\ref{fig:ctrl}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  font=\small, node distance=4mm and 7mm,
+  blk/.style={draw, rounded corners=2pt, align=center, minimum height=8.5mm, inner sep=3pt, fill=blue!4},
+  sns/.style={draw, rounded corners=2pt, align=center, minimum height=8.5mm, inner sep=3pt, fill=orange!8},
+  ar/.style={-{Stealth[length=2mm]}, thick}]
+\node[sns] (slip) {Slip sensor\\ $v$, $\Delta s$};
+\node[blk, right=of slip] (outer) {Outer law\\ fixed / ratchet / adaptive};
+\node[blk, right=of outer] (inner) {Inner force loop\\ integral, asymmetric};
+\node[blk, right=of inner] (servo) {Servo +\\ rack \& pinion};
+\node[blk, right=of servo] (obj) {Fingers +\\ object};
+\node[sns, below=5mm of inner] (fsr) {FSR\\ $F$};
+\draw[ar] (slip) -- (outer);
+\draw[ar] (outer) -- node[above]{$F_{\mathrm{ref}}$} (inner);
+\draw[ar] (inner) -- node[above]{$u$} (servo);
+\draw[ar] (servo) -- (obj);
+\draw[ar] (obj) |- (fsr);
+\draw[ar] (fsr) -- (inner);
+\draw[ar, dashed] (obj.north) -- ++(0,5mm) -| node[pos=0.25, above]{object motion} (slip.north);
+\end{tikzpicture}
+\caption{Cascade grip controller. The outer law sets the force target from the
+slip signal; the inner loop drives the servo command $u$ until the FSR force
+reaches the target. A supervisory state machine (not shown) decides when each
+loop is active.}
+\label{fig:ctrl}
+\end{figure}
+
+Three outer laws are compared, where $\Delta s$ is the slip distance in one
+control step and $v$ the slip velocity (slip is declared when $v$ exceeds a
+threshold $v_{\mathrm{th}}$):
+\begin{align*}
+\text{Fixed:}\quad & F_{\mathrm{ref}} = F_0, \\
+\text{Ratchet:}\quad & F_{\mathrm{ref}}[k] = \min\!\big(F_{\mathrm{ref}}[k-1] + K_R\,\Delta s[k],\; F_{\max}\big)\quad\text{while slipping (never decreases)},\\
+\text{Adaptive:}\quad & \hat W[k] = \hat W[k-1] + \gamma\,\Delta s[k], \qquad
+F_{\mathrm{ref}} = \frac{\hat W + k_1 v}{2\hat\mu}.
+\end{align*}
+The adaptive law, after Ding et al.~\cite{ding2018adaptive}, estimates the object weight $\hat W$ and
+adds a velocity term that is withdrawn once slip stops, so in principle it can
+relax towards the minimum sufficient force; the ratchet can only climb. The
+inner loop is an integral controller on the servo command with
+asymmetric rate limits (fast tightening, slow and cautious loosening)
+and a guard that never commands the servo below the position at which contact
+was made. Both features were introduced in response to the measured
+drivetrain backlash (Section~\ref{sec:actuator}). Once slip has stopped and the
+force is on target, the servo is frozen (\textsc{Settled}); the drivetrain is
+self-locking, so holding costs almost no power.
+
+\section{Results to Date}
+
+\subsection{Sensor Characterisation}
+
+\textbf{Force.} The FSR was calibrated inside the finger with a fixed loading
+plate and incremental masses, so that the contact footprint stays the same and
+only the force changes. Its conductance rises monotonically with force over
+1.5--5.2\,N with a spread of 2--7\% between repeated loadings, below a dead zone
+of about 1.3\,N (Figure~\ref{fig:char}a). Earlier builds over-read by
+2--10$\times$ and drifted; the cause was most likely adhesive on the sensor's top
+face and the way the stack was seated, and the rebuilt stack returns to its
+zero reading after every trial. The remaining limitation is creep: under a
+constant load the reading can rise by tens of percent over minutes, which is
+why the controller freezes the servo once the grasp has settled.
+
+\textbf{Slip.} With the sensor correctly mounted, it produced zero false
+motion counts while stationary, across 48\,003 samples in the sensor study and
+1\,000 samples in the full-system check, so the slip threshold is set only by
+the sensor's quantisation. The ribbon cable carrying the 10\,MHz SPI link was
+validated with zero read errors in 3.6 million register reads while the
+cable was flexed and the servo was running.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=17mm}, width=0.5\textwidth, height=4.1cm,
+  tick label style={font=\scriptsize}, label style={font=\footnotesize}, title style={font=\footnotesize, at={(0,1)}, anchor=south west},
+  grid=major, grid style={gray!20}, axis lines=left, legend style={font=\scriptsize, draw=none, fill=none}]
+\nextgroupplot[title={(a) In-finger force sensor calibration}, xlabel={Applied force (N)}, ylabel={FSR conductance ($\mu$S)},
+  xmin=0, xmax=5.6, ymin=0, ymax=440, legend style={at={(0.27,0.98)}, anchor=north west}]
+\fill[gray!18] (axis cs:0,0) rectangle (axis cs:1.3,440);
+\node[font=\scriptsize, text=gray, align=center] at (axis cs:0.65,330) {dead\\zone};
+\addplot[only marks, mark=*, mark size=1.6pt, color=red!70!black, error bars/.cd, y dir=both, y explicit]
+  table[x index=0, y index=1, y error index=2] {
+0.900 14.8 3.4
+1.300 19.9 3.3
+1.700 89.7 10.1
+2.200 127.7 30.8
+2.800 191.7 17.4
+3.200 246.1 19.6
+4.200 280.3 12.8
+5.200 363.6 24.9
+};
+\addlegendentry{Measured (mean $\pm$ s.d.)}
+\addplot[thick, color=blue!45!black, domain=1.5:5.4, samples=40] {48.478*x^1.255};
+\addlegendentry{Power-law fit}
+\nextgroupplot[title={(b) Drivetrain reversal hysteresis}, xlabel={Servo command ($\mu$s)}, ylabel={FSR output (mV)},
+  xmin=554, xmax=583.5, ymin=0, ymax=2700, legend pos=south east]
+\addplot[gray, thin, forget plot] coordinates {(572,1502) (574,1504) (576,1530) (578,1688) (580,1706) (582,1802) (581,1827) (580,1828) (579,1822) (578,1822) (577,1824) (576,1829) (575,1820) (574,1819) (573,1818) (572,1818) (571,1815) (570,1812) (569,1813) (568,1812) (567,1815) (566,1818) (565,1820) (564,1820) (563,1820) (562,1820) (561,1816) (560,1817) (559,1816) (558,1810) (557,1808) (556,1807) (555,142) (556,142) (557,142) (558,142) (559,142) (560,142) (561,142) (562,142) (563,142) (564,142) (565,142) (566,142) (567,142) (568,142) (569,142) (570,142) (571,142) (572,359.4) (571,406.6) (572,308.4) (573,255.6) (574,234.9) (575,920.7) (574,940.5) (573,940.8) (572,941.9)};
+\addplot[only marks, mark=*, mark size=1.3pt, color=blue!70] coordinates {(572,1502) (574,1504) (576,1530) (578,1688) (580,1706) (582,1802) (556,142) (557,142) (558,142) (559,142) (560,142) (561,142) (562,142) (563,142) (564,142) (565,142) (566,142) (567,142) (568,142) (569,142) (570,142) (571,142) (572,359.4) (572,308.4) (573,255.6) (574,234.9) (575,920.7)};
+\addlegendentry{closing}
+\addplot[only marks, mark=*, mark size=1.3pt, color=orange!90!black] coordinates {(581,1827) (580,1828) (579,1822) (578,1822) (577,1824) (576,1829) (575,1820) (574,1819) (573,1818) (572,1818) (571,1815) (570,1812) (569,1813) (568,1812) (567,1815) (566,1818) (565,1820) (564,1820) (563,1820) (562,1820) (561,1816) (560,1817) (559,1816) (558,1810) (557,1808) (556,1807) (555,142) (571,406.6) (574,940.5) (573,940.8) (572,941.9)};
+\addlegendentry{opening}
+\draw[<->, thick] (axis cs:555.6,2230) -- (axis cs:582,2230);
+\node[font=\scriptsize, align=center, above] at (axis cs:568.8,2230) {26\,$\mu$s reverse command, force unchanged};
+\end{groupplot}
+\end{tikzpicture}
+\caption{(a) In-finger FSR calibration: conductance against applied force, with
+the dead zone below about 1.3\,N. (b) Actuator reversal test: the servo
+command is stepped closed (blue) and then opened (orange) one microsecond at a
+time. From a firm grip, 26\,\textmu s of reverse command produce no change in
+force, after which the grip releases at once.}
+\label{fig:char}
+\end{figure}
+
+\subsection{Actuator Characterisation}
+\label{sec:actuator}
+
+After contact, grip force rises by about 0.1\,N per microsecond of servo
+command. Loosening is very different from tightening: from a firm grip the
+force does not change for the first \textbf{25--26\,\textmu s} of reverse
+command and then releases abruptly (Figure~\ref{fig:char}b). This was
+repeated across four runs and three objects with the same result. The servo
+datasheet accounts for at most about 10\,\textmu s of this (electronic deadband
+and gear backlash), so most of it comes from the gripper's own printed
+drivetrain. The practical consequence is central to this work: the gripper can
+increase force in fine steps but can only decrease it coarsely and late, which
+limits any strategy that relies on backing off. Holding a 4--6\,N grip for
+60\,s showed no release and very low current (about 0.1\,A), and the INA219
+current monitor was validated against a resistive load to within 1--2\%.
+
+\begin{table}[H]
+\centering\small
+\caption{Key measured properties of the platform.}
+\label{tab:summary}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Component & Property & Measured value \\
+\midrule
+Force sensor (in finger) & Usable range; repeatability & 1.5--5.2\,N; 2--7\% between loadings \\
+ & Dead zone & below about 1.3\,N \\
+Slip sensor (PAW3395) & Resolution; sampling & about 2\,\textmu m per count; 500\,Hz \\
+ & False counts when still & 0 in 48\,003 samples \\
+ & SPI link (10\,MHz) & 0 errors in 3.6 million reads \\
+Actuator (servo + drivetrain) & Force gain after contact & about 0.1\,N per \textmu s of command \\
+ & Loosening dead travel & 25--26\,\textmu s (4 runs, 3 objects) \\
+ & Holding current (4--6\,N grip) & about 0.1\,A, no release over 60\,s \\
+Current monitor (INA219) & Accuracy vs.\ resistive load & within 1--2\% \\
+Grasp (cylinder pilot) & Time from slip onset to drop & 190--270\,ms \\
+ & Estimated friction coefficient & 0.26--0.39 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Closed-Loop Experiments}
+
+All three controllers were run on the gripper. Every grasp settled within
+2--5\,s of contact, and every externally induced slip was detected and answered.
+Hand-pull tests already showed the predicted effect of backlash: when the
+adaptive law lowered its target after a slip, the measured force stayed
+0.6--1.2\,N above it, because the drivetrain could not loosen in small steps.
+
+For a controlled comparison, a 64\,mm cylinder was held by the gripper while
+water was added in steps of about 13\,g until the grasp failed or the jar was
+full (about 474\,g in total). In this pilot (three trials per controller,
+Figure~\ref{fig:pilot}a), the fixed-force controller dropped the cylinder in all
+three trials, at 178--271\,g. The ratchet held in all three trials and the
+adaptive controller in two of three; four of these five held trials went on to
+the full jar.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=3 by 1, horizontal sep=13mm}, height=4.0cm,
+  tick label style={font=\scriptsize}, label style={font=\footnotesize}, title style={font=\footnotesize, at={(0,1)}, anchor=south west},
+  grid=major, grid style={gray!20}, axis lines=left]
+\nextgroupplot[width=0.36\textwidth, title={(a) Load reached (3 trials each)}, ylabel={Load (g)}, xmin=-0.7, xmax=9.7, ymin=0, ymax=600,
+  xtick={1,4.5,8}, xticklabels={Fixed,Ratchet,Adaptive}, xmajorgrids=false]
+\draw[fill=gray, postaction={pattern=north east lines}] (axis cs:-0.40,0) rectangle (axis cs:0.40,178.0);
+\node[font=\tiny, rotate=90, anchor=west] at (axis cs:0.00,186.0) {drop};
+\draw[fill=gray, postaction={pattern=north east lines}] (axis cs:0.60,0) rectangle (axis cs:1.40,257.5);
+\node[font=\tiny, rotate=90, anchor=west] at (axis cs:1.00,265.5) {drop};
+\draw[fill=gray, postaction={pattern=north east lines}] (axis cs:1.60,0) rectangle (axis cs:2.40,270.8);
+\node[font=\tiny, rotate=90, anchor=west] at (axis cs:2.00,278.8) {drop};
+\draw[fill=blue!75] (axis cs:3.10,0) rectangle (axis cs:3.90,178.0);
+\node[font=\tiny, rotate=90, anchor=west] at (axis cs:3.50,186.0) {held*};
+\draw[fill=blue!75] (axis cs:4.10,0) rectangle (axis cs:4.90,474.3);
+\node[font=\tiny, rotate=90, anchor=west] at (axis cs:4.50,482.3) {held};
+\draw[fill=blue!75] (axis cs:5.10,0) rectangle (axis cs:5.90,474.3);
+\node[font=\tiny, rotate=90, anchor=west] at (axis cs:5.50,482.3) {held};
+\draw[fill=orange!90!black, postaction={pattern=north east lines}] (axis cs:6.60,0) rectangle (axis cs:7.40,191.2);
+\node[font=\tiny, rotate=90, anchor=west] at (axis cs:7.00,199.2) {drop};
+\draw[fill=orange!90!black] (axis cs:7.60,0) rectangle (axis cs:8.40,474.3);
+\node[font=\tiny, rotate=90, anchor=west] at (axis cs:8.00,482.3) {held};
+\draw[fill=orange!90!black] (axis cs:8.60,0) rectangle (axis cs:9.40,474.3);
+\node[font=\tiny, rotate=90, anchor=west] at (axis cs:9.00,482.3) {held};
+\draw[dotted, thick] (axis cs:-0.7,474.3) -- (axis cs:9.7,474.3);
+\nextgroupplot[width=0.34\textwidth, title={(b) Slip at the critical event}, xlabel={Time from slip onset (ms)}, ylabel={Slip (mm)},
+  xmin=-100, xmax=1100, ymin=-2, ymax=50, legend style={font=\tiny, draw=none, fill=white, fill opacity=0.8, text opacity=1, at={(0.98,0.42)}, anchor=east}]
+\addplot[thick, gray, dashed] coordinates {(-80,-0.02) (-60,-0.02) (-40,-0.02) (-20,-0.02) (0,0) (28,0.06) (68,0.32) (108,1.84) (148,6.69) (188,14.73) (228,25.95) (268,43.13) (308,43.38) (348,43.38) (388,43.38) (428,43.38) (468,43.38) (508,43.38) (548,43.38) (588,43.38) (628,43.38) (668,43.38) (708,43.38) (748,43.38) (788,43.38) (828,43.38) (868,43.38) (908,43.38) (948,43.38) (988,43.38) (1028,43.38) (1068,43.38)}; \addlegendentry{Fixed (drop)}
+\addplot[thick, blue!75] coordinates {(-80,-0.02) (-60,-0.02) (-40,-0.02) (-20,-0.02) (0,0) (24,0.03) (64,0.05) (104,0.09) (144,0.13) (184,0.15) (225,0.16) (265,0.17) (305,0.18) (345,0.18) (385,0.18) (425,0.18) (465,0.18) (505,0.22) (545,1.04) (585,2.97) (625,5.72) (665,7.94) (705,8.13) (745,8.13) (785,8.13) (825,8.14) (865,8.14) (905,8.14) (945,8.14) (985,8.14) (1025,8.14) (1065,8.14)}; \addlegendentry{Ratchet (held)}
+\addplot[thick, orange!90!black, dashed] coordinates {(-80,-0.02) (-60,-0.02) (-40,-0.02) (-20,-0.02) (0,0) (36,0.05) (76,0.5) (116,4.02) (156,10.91) (196,20.79) (237,32.35) (277,46.55) (317,46.81) (357,46.81) (397,46.81) (437,46.81) (477,46.81) (517,46.81) (557,46.81) (597,46.81) (637,46.81) (677,46.81) (717,46.81) (757,46.81) (797,46.81) (837,46.81) (877,46.81) (917,46.81) (957,46.81) (997,46.81) (1037,46.81) (1077,46.81)}; \addlegendentry{Adaptive (drop)}
+\addplot[thick, orange!90!black] coordinates {(-80,-0.05) (-60,-0.05) (-40,-0.05) (-20,-0.05) (0,0) (39,0.55) (79,2.15) (119,7.85) (159,16.2) (199,23.52) (239,25.31) (279,25.32) (319,25.32) (359,25.32) (399,25.32) (439,25.32) (479,25.32) (519,25.32) (559,25.32) (599,25.32) (639,25.32) (679,25.32) (719,25.32) (759,25.32) (799,25.32) (839,25.32) (879,25.32) (919,25.32) (959,25.32) (999,25.32) (1039,25.32) (1079,25.32)}; \addlegendentry{Adaptive (held)}
+\nextgroupplot[width=0.34\textwidth, title={(c) Grip force response}, xlabel={Time from slip onset (ms)}, ylabel={Grip force (N)},
+  xmin=-100, xmax=1100, ymin=-0.3, ymax=6]
+\addplot[thick, gray, dashed] coordinates {(-80,3.38) (-60,3.35) (-40,3.38) (-20,3.39) (0,3.38) (28,3.35) (68,3.37) (108,3.33) (148,3.17) (188,3.38) (228,3.33) (268,1.19) (308,0) (348,0) (388,0) (428,0) (468,0) (508,0) (548,0) (588,0) (628,0) (668,0) (708,0) (748,0) (788,0) (828,0) (868,0) (908,0) (948,0) (988,0) (1028,0) (1068,0)};
+\addplot[thick, blue!75] coordinates {(-80,2.99) (-60,2.98) (-40,2.96) (-20,2.93) (0,2.86) (24,2.8) (64,2.76) (104,2.85) (144,2.84) (184,2.84) (225,2.86) (265,2.89) (305,2.96) (345,2.95) (385,2.97) (425,2.98) (465,2.98) (505,2.97) (545,3) (585,2.99) (625,3.2) (665,3.38) (705,3.76) (745,3.99) (785,4.16) (825,4.42) (865,4.68) (905,4.87) (945,4.92) (985,5.06) (1025,5.12) (1065,5.16)};
+\addplot[thick, orange!90!black, dashed] coordinates {(-80,3.06) (-60,3.06) (-40,3.08) (-20,3.11) (0,3.11) (36,3.06) (76,3.08) (116,3.08) (156,3.11) (196,3.04) (237,2.79) (277,1.36) (317,0) (357,0) (397,0) (437,0) (477,0) (517,0) (557,0) (597,0) (637,0) (677,0) (717,0) (757,0) (797,0) (837,0) (877,0) (917,0) (957,0) (997,0) (1037,0) (1077,0)};
+\addplot[thick, orange!90!black] coordinates {(-80,3.13) (-60,3.12) (-40,3.14) (-20,3.16) (0,3.16) (39,3.09) (79,3.15) (119,3.41) (159,3.56) (199,3.87) (239,4.02) (279,4.33) (319,4.57) (359,4.85) (399,4.94) (439,5.1) (479,5.2) (519,5.27) (559,5.31) (599,5.34) (639,5.36) (679,5.38) (719,5.4) (759,5.41) (799,5.41) (839,5.43) (879,5.43) (919,5.5) (959,5.51) (999,5.54) (1039,5.54) (1079,5.55)};
+\end{groupplot}
+\end{tikzpicture}
+\caption{Gravity-loading pilot. (a) Load reached in each trial (hatched =
+dropped; *trial ended early, before the jar was full). (b) Slip and (c) grip
+force around the decisive slip event, aligned at slip onset. A dropped object
+leaves the fingers 190--270\,ms after slip begins; in the rescued trials the
+object stopped once the servo had raised the force by 1--2\,N.}
+\label{fig:pilot}
+\end{figure}
+
+The time traces (Figure~\ref{fig:pilot}b--c) show why. With rigid
+contacts, an object stays perfectly still as load is added and then slips
+suddenly: once slip starts, it leaves the fingers within 190--270\,ms.
+Whether the grasp survives is a \textbf{race} between the falling object and the
+actuator raising the force. The slip-reactive controllers won that race in most
+trials, but only after the object had slid 8--25\,mm. From the failure loads,
+the friction coefficient between finger and cylinder is estimated at
+0.26--0.39. The pilot also exposed implementation limits (control rate,
+adaptive-law initialisation and tightening speed during slip), now addressed in
+updated firmware that tightens about five times faster during slip and also logs
+actuator current.
+
+\section{Remaining Work and Timeline}
+
+\begin{itemize}
+\item \textbf{December 2026 -- main comparison.} Validate the updated firmware,
+retune the ratchet and adaptive gains so that neither saturates, then run the
+main experiment: three objects $\times$ three controllers $\times$ five trials,
+reporting drop rate, slip distance before arrest, final grip force relative to
+the minimum needed, and energy per grasp.
+\item \textbf{Force reference.} A load-cell test object has been designed whose
+two faces are squeezed by the fingers, so the true grip force is recorded
+alongside the FSR and actuator current. It will extend the FSR calibration to
+about 10\,N and measure FSR creep against a trusted reference.
+\item \textbf{Compliant underactuated fingers.} The sensing and
+control system is being validated first on rigid fingers so that its behaviour
+can be attributed cleanly. The next phase replaces the outer finger structure
+with TPU Fin~Ray fingers, whose angled ribs bend towards the contact and
+wrap passively around the object, increasing contact area and letting one
+actuator conform to varied shapes. The same sensing and control stack will then
+be evaluated on the compliant fingers.
+\item \textbf{Further extensions.} A dynamic model of the slip--actuator race,
+from which the reaction speed and grip margin needed for a given actuator can
+be predicted, and an improved controller derived from it; and estimation of
+rotational as well as translational slip from the raw images of the optical
+sensor.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.48\textwidth]{fig1.1.png}
+\caption{The Fin~Ray effect that motivates the compliant fingers: a ribbed,
+compliant structure bends towards an applied force and wraps around the
+object. Different internal rib configurations give different stiffness and
+conformity.}
+\label{fig:finray}
+\end{figure}
+
+\section{Expected Contributions}
+
+\begin{enumerate}
+\item A fabricated, fully instrumented low-cost gripper (single servo, FSR,
+optical slip sensor, current monitor, embedded controller) with an open,
+reproducible characterisation of each component.
+\item A controlled comparison of fixed, ratchet and adaptive slip-based grip
+control on identical hardware and objects, with drop rate, slip distance, grip
+force and energy as common metrics, which to our knowledge has not been
+reported before.
+\item A measured explanation of how actuator delay and drivetrain backlash
+shape grasp success and over-gripping on affordable hardware, and guidance on
+the reaction speed such grippers need.
+\end{enumerate}
+
+{\footnotesize
+\setlength{\itemsep}{0pt}
+\begin{thebibliography}{99}
+\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}
+\bibitem{johansson1984roles} R.~S. Johansson and G. Westling, ``Roles of glabrous skin receptors and sensorimotor memory in automatic control of precision grip when lifting rougher or more slippery objects,'' \emph{Exp. Brain Res.}, vol.~56, no.~3, pp.~550--564, 1984, doi: 10.1007/BF00237997.
+\bibitem{romano2011human} J.~M. Romano, K. Hsiao, G. Niemeyer, S. Chitta, and K.~J. Kuchenbecker, ``Human-inspired robotic grasp control with tactile sensing,'' \emph{IEEE Trans. Robot.}, vol.~27, no.~6, pp.~1067--1079, Dec. 2011, doi: 10.1109/TRO.2011.2162271.
+\bibitem{yuan2015gelsight} W. Yuan, R. Li, M.~A. Srinivasan, and E.~H. Adelson, ``Measurement of shear and slip with a GelSight tactile sensor,'' in \emph{Proc. IEEE Int. Conf. Robot. Autom. (ICRA)}, 2015, pp.~304--311, doi: 10.1109/ICRA.2015.7139016.
+\bibitem{james2018tactip} J.~W. James, N. Pestell, and N.~F. Lepora, ``Slip detection with a biomimetic tactile sensor,'' \emph{IEEE Robot. Autom. Lett.}, vol.~3, no.~4, pp.~3340--3346, Oct. 2018, doi: 10.1109/LRA.2018.2852797.
+\bibitem{sani2011optical} H.~N. Sani and S.~G. Meek, ``Characterizing the performance of an optical slip sensor for grip control in a prosthesis,'' in \emph{Proc. IEEE/RSJ Int. Conf. Intell. Robots Syst. (IROS)}, 2011, pp.~1927--1932, doi: 10.1109/IROS.2011.6095181.
+\bibitem{roberts2011slip} L. Roberts, G. Singhal, and R. Kaliki, ``Slip detection and grip adjustment using optical tracking in prosthetic hands,'' in \emph{Proc. Annu. Int. Conf. IEEE Eng. Med. Biol. Soc. (EMBC)}, 2011, pp.~2929--2932, doi: 10.1109/IEMBS.2011.6090806.
+\bibitem{ding2018adaptive} Z. Ding, N. Paperno, K. Prakash, and A. Behal, ``An adaptive control-based approach for 1-click gripping of novel objects using a robotic manipulator,'' \emph{IEEE Trans. Control Syst. Technol.}, vol.~27, no.~4, pp.~1805--1812, Jul. 2019, doi: 10.1109/TCST.2018.2821651.
+\bibitem{almohammed2023switched} M. Al-Mohammed, R. Adem, and A. Behal, ``A switched adaptive controller for robotic gripping of novel objects with minimal force,'' \emph{IEEE Trans. Control Syst. Technol.}, vol.~31, no.~1, pp.~17--26, Jan. 2023, doi: 10.1109/TCST.2022.3171655.
+\bibitem{waltersson2026ijrr} G. Arslan Waltersson and Y. Karayiannidis, ``Perception, control, and hardware for in-hand slip-aware object manipulation with parallel grippers,'' \emph{Int. J. Robot. Res.}, vol.~45, no.~10, pp.~1497--1519, 2026, doi: 10.1177/02783649251397549.
+\bibitem{hollinger2006fsr} A. Hollinger and M.~M. Wanderley, ``Evaluation of commercial force-sensing resistors,'' in \emph{Proc. Int. Conf. New Interfaces Musical Expression (NIME)}, Paris, France, 2006.
+\bibitem{cong2024tacfr} Q. Cong, W. Fan, and D. Zhang, ``TacFR-Gripper: A reconfigurable Fin-Ray-based gripper with tactile skin for in-hand manipulation,'' \emph{Actuators}, vol.~13, no.~12, Art. no.~521, 2024, doi: 10.3390/act13120521.
+\bibitem{berman2026slip} J. Berman, V. Nalam, J. Yin, and H. Huang, ``Autonomous slip-prevention grip force control and its potential in shared control of robotic prosthetic hands,'' \emph{IEEE Trans. Med. Robot. Bionics}, vol.~8, no.~1, pp.~430--441, 2026, doi: 10.1109/TMRB.2025.3644009.
+\bibitem{khamis2021friction} H. Khamis, B. Xia, and S.~J. Redmond, ``Real-time friction estimation for grip force control,'' in \emph{Proc. IEEE Int. Conf. Robot. Autom. (ICRA)}, 2021, pp.~1608--1614, doi: 10.1109/ICRA48506.2021.9561640.
+\bibitem{veiga2020grip} F. Veiga, B. Edin, and J. Peters, ``Grip stabilization through independent finger tactile feedback control,'' \emph{Sensors}, vol.~20, no.~6, Art. no.~1748, 2020, doi: 10.3390/s20061748.
+\bibitem{crooks2016finray} W. Crooks, G. Vukasin, M. O'Sullivan, W. Messner, and C. Rogers, ``Fin Ray\textsuperscript{\textregistered} effect inspired soft robotic gripper: From the RoboSoft grand challenge toward optimization,'' \emph{Front. Robot. AI}, vol.~3, Art. no.~70, 2016, doi: 10.3389/frobt.2016.00070.
+\end{thebibliography}
+}
+
+\end{document}
